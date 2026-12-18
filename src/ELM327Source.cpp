@@ -74,10 +74,13 @@ void ELM327Source::scanForDevices() {
     }
     String r = "scan:";
     int n = res->getCount();
-    for (int i = 0; i < n && r.length() < 380; i++) {
+    // Keep the result small enough for publishDiag(): its JSON wrapper plus the
+    // MQTT header must fit PubSubClient's 512-byte buffer, or the publish fails.
+    // BT names can be up to 248 bytes, so cap each one.
+    for (int i = 0; i < n && r.length() < 360; i++) {
         BTAdvertisedDevice* d = res->getDevice(i);
         r += " [";
-        r += String(d->getName().c_str());
+        r += String(d->getName().c_str()).substring(0, 32);
         r += "|";
         r += String(d->getAddress().toString().c_str());
         r += "]";
