@@ -111,7 +111,15 @@ void setup() {
     // from RTC memory so the drive stays a single trip.
     bool newTrip = (esp_reset_reason() == ESP_RST_POWERON) || (rtcTripMagic != 0xC0FFEEu);
     if (newTrip) {
-        snprintf(rtcTripId, sizeof(rtcTripId), "trip-%ld", (long)time(nullptr));
+        time_t now = time(nullptr);
+        if (now >= 1700000000) {
+            snprintf(rtcTripId, sizeof(rtcTripId), "trip-%ld", (long)now);
+        } else {
+            // NTP not synced yet (e.g. hotspot slow to come up): the clock is only
+            // seconds since boot, so "trip-<now>" would repeat across power-ons and
+            // merge separate drives into one trip. Use a random id instead.
+            snprintf(rtcTripId, sizeof(rtcTripId), "trip-r%08lx", (unsigned long)esp_random());
+        }
         rtcTripMagic = 0xC0FFEEu;
         Serial.printf("[Trip] new id = %s\n", rtcTripId);
     } else {
