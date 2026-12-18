@@ -119,6 +119,23 @@ bool ELM327Source::read(TelemetrySnapshot& out) {
         return false;
     }
 
+    // Bluetooth is up but the ELM327 AT init failed (connectBt() returned after
+    // _elm.begin() failed). Retry just the init instead of polling an
+    // uninitialised adapter and publishing placeholder values as real data.
+    if (!_connected) {
+        if (millis() - _lastConnectAttempt > 5000) {
+            _lastConnectAttempt = millis();
+            if (_elm.begin(_serialBT, false /*debug*/, 2000 /*timeout ms*/)) {
+                _connected = true;
+                _status = "obd-ready";
+                Serial.println("[ELM] OBD ready (init retry)");
+            } else {
+                _status = "elm-init-failed";
+            }
+        }
+        if (!_connected) return false;
+    }
+
     out = _last;   // keep last-known values for any PID that doesn't answer this cycle
 
     // Every cycle: the signals we integrate per-trip (distance & fuel) plus RPM.
