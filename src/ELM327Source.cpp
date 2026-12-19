@@ -74,10 +74,13 @@ void ELM327Source::scanForDevices() {
     }
     String r = "scan:";
     int n = res->getCount();
-    for (int i = 0; i < n && r.length() < 380; i++) {
+    // Keep the result small enough for publishDiag(): its JSON wrapper plus the
+    // MQTT header must fit PubSubClient's 512-byte buffer, or the publish fails.
+    // BT names can be up to 248 bytes, so cap each one.
+    for (int i = 0; i < n && r.length() < 360; i++) {
         BTAdvertisedDevice* d = res->getDevice(i);
         r += " [";
-        r += String(d->getName().c_str());
+        r += String(d->getName().c_str()).substring(0, 32);
         r += "|";
         r += String(d->getAddress().toString().c_str());
         r += "]";
@@ -117,6 +120,23 @@ bool ELM327Source::read(TelemetrySnapshot& out) {
             connectBt();
         }
         return false;
+    }
+
+    // Bluetooth is up but the ELM327 AT init failed (connectBt() returned after
+    // _elm.begin() failed). Retry just the init instead of polling an
+    // uninitialised adapter and publishing placeholder values as real data.
+    if (!_connected) {
+        if (millis() - _lastConnectAttempt > 5000) {
+            _lastConnectAttempt = millis();
+            if (_elm.begin(_serialBT, false /*debug*/, 2000 /*timeout ms*/)) {
+                _connected = true;
+                _status = "obd-ready";
+                Serial.println("[ELM] OBD ready (init retry)");
+            } else {
+                _status = "elm-init-failed";
+            }
+        }
+        if (!_connected) return false;
     }
 
     out = _last;   // keep last-known values for any PID that doesn't answer this cycle
